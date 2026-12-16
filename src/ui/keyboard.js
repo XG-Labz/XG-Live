@@ -1,5 +1,15 @@
 import { CHORD_ROOTS, CHORD_TYPES } from '../engines/styParser.js';
 
+export const HD_PATCHES = [
+  { id: 'patch:10', bank: 10, url: '/soundfonts/patches/SuperStarGrand.sf2', name: '★ Super Star Grand (HD)' },
+  { id: 'patch:11', bank: 11, url: '/soundfonts/patches/SweetHeavenV2.sf2', name: '★ Sweet Heaven V2 (HD)' },
+  { id: 'patch:12', bank: 12, url: '/soundfonts/patches/MidiGrandPad.sf2', name: '★ MIDI Grand Pad (HD)' },
+  { id: 'patch:13', bank: 13, url: '/soundfonts/patches/GalaxyPad.sf2', name: '★ Galaxy Pad (HD)' },
+  { id: 'patch:14', bank: 14, url: '/soundfonts/patches/BalladComp.sf2', name: '★ Ballad Comp (HD)' },
+  { id: 'patch:15', bank: 15, url: '/soundfonts/patches/BoysChoirOoh.sf2', name: '★ Boys Choir Ooh (HD)' },
+  { id: 'patch:16', bank: 16, url: '/soundfonts/patches/FantasyBells.sf2', name: '★ Fantasy Bells (HD)' },
+];
+
 export const QUICK_VOICES = [
   { prog: 0, name: 'Concert Grand' },
   { prog: 1, name: 'Bright Piano' },
@@ -80,7 +90,9 @@ export class PlayableKeyboard {
     this.splitNote = 54; // F#3 (everything < 54 is Left Hand chord zone)
 
     this.right1Prog = 0; // Concert Grand
+    this.right1Bank = 0;
     this.right2Prog = 48; // Concert Strings
+    this.right2Bank = 0;
     this.right2Enabled = false;
     this.sustain = false;
 
@@ -94,14 +106,31 @@ export class PlayableKeyboard {
     this._bindGlobalEvents();
   }
 
-  setRight1Voice(prog) {
-    this.right1Prog = prog | 0;
-    this.synth.programChange('keys', 0, this.right1Prog);
+  async setRight1Voice(val) {
+    await this._selectChannelVoice(0, val);
   }
 
-  setRight2Voice(prog) {
-    this.right2Prog = prog | 0;
-    this.synth.programChange('keys', 1, this.right2Prog);
+  async setRight2Voice(val) {
+    await this._selectChannelVoice(1, val);
+  }
+
+  async _selectChannelVoice(ch, val) {
+    const str = String(val);
+    if (str.startsWith('patch:')) {
+      const patch = HD_PATCHES.find((p) => p.id === str);
+      if (!patch) return;
+      await this.synth.loadKeyboardPatch(patch.url, patch.bank);
+      if (ch === 0) { this.right1Bank = patch.bank; this.right1Prog = 0; }
+      else { this.right2Bank = patch.bank; this.right2Prog = 0; }
+      this.synth.controlChange('keys', ch, 0, patch.bank);
+      this.synth.programChange('keys', ch, 0);
+    } else {
+      const prog = parseInt(str, 10) || 0;
+      if (ch === 0) { this.right1Bank = 0; this.right1Prog = prog; }
+      else { this.right2Bank = 0; this.right2Prog = prog; }
+      this.synth.controlChange('keys', ch, 0, 0);
+      this.synth.programChange('keys', ch, prog);
+    }
   }
 
   setSustain(on) {
@@ -126,12 +155,16 @@ export class PlayableKeyboard {
     if (!this.synth.sf2Loaded) {
       this.synth.init().then((ok) => {
         if (ok) {
+          this.synth.controlChange('keys', 0, 0, this.right1Bank);
           this.synth.programChange('keys', 0, this.right1Prog);
+          this.synth.controlChange('keys', 1, 0, this.right2Bank);
           this.synth.programChange('keys', 1, this.right2Prog);
         }
       });
     } else {
+      this.synth.controlChange('keys', 0, 0, this.right1Bank);
       this.synth.programChange('keys', 0, this.right1Prog);
+      this.synth.controlChange('keys', 1, 0, this.right2Bank);
       this.synth.programChange('keys', 1, this.right2Prog);
     }
   }

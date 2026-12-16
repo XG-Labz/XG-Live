@@ -22,6 +22,7 @@ export class SynthEngine {
     this.onMidiStateChange = null;
     this.onStatusChange = null;
     this._fallbackVoices = new Map();
+    this._loadedPatches = new Set();
   }
 
   async init() {
@@ -71,6 +72,42 @@ export class SynthEngine {
     })();
 
     return this.loadingPromise;
+  }
+
+  async loadKeyboardPatch(url, bankOffset) {
+    await this.init();
+    if (!this.keysSynth || this._loadedPatches.has(bankOffset)) return true;
+    try {
+      this.onStatusChange?.('Loading HD patch...');
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const buf = await res.arrayBuffer();
+      await this.keysSynth.soundBankManager.addSoundBank(buf, `patch-${bankOffset}`, bankOffset);
+      this._loadedPatches.add(bankOffset);
+      this.onStatusChange?.('SF2 Ready');
+      return true;
+    } catch (err) {
+      console.error('Failed to load HD patch:', err);
+      this.onStatusChange?.('Patch Load Error');
+      return false;
+    }
+  }
+
+  async loadCustomSoundFont(arrayBuffer) {
+    await this.init();
+    this.onStatusChange?.('Loading custom .SF2...');
+    try {
+      await Promise.all([
+        this.styleSynth.soundBankManager.addSoundBank(arrayBuffer.slice(0), 'TimGM'),
+        this.keysSynth.soundBankManager.addSoundBank(arrayBuffer, 'TimGM'),
+      ]);
+      this.onStatusChange?.('Custom SF2 Ready');
+      return true;
+    } catch (err) {
+      console.error('Custom SF2 error:', err);
+      this.onStatusChange?.('SF2 Error');
+      return false;
+    }
   }
 
   async initWebMidi() {

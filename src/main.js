@@ -11,7 +11,7 @@ import {
 import { parseAusFile } from './engines/ausParser.js';
 import { ArrangerEngine } from './engines/arrangerEngine.js';
 import { createBuiltInAusDemo, createBuiltInStyDemos } from './engines/demoStyles.js';
-import { PlayableKeyboard, QUICK_VOICES } from './ui/keyboard.js';
+import { HD_PATCHES, PlayableKeyboard, QUICK_VOICES } from './ui/keyboard.js';
 import { MultipadStudio } from './ui/multipadStudio.js';
 import {
   deleteImportedStyle,
@@ -167,9 +167,11 @@ async function selectStyle(id, { keepBpm = false } = {}) {
 
 // ---------- UI Rendering ----------
 function populateVoiceSelectors() {
-  const opts = QUICK_VOICES.map((v) => `<option value="${v.prog}">${v.name}</option>`).join('');
-  $('selRight1').innerHTML = opts;
-  $('selRight2').innerHTML = opts;
+  const hdOpts = HD_PATCHES.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
+  const gmOpts = QUICK_VOICES.map((v) => `<option value="${v.prog}">${v.name}</option>`).join('');
+  const html = `<optgroup label="Yamaha-Style HD Patches">${hdOpts}</optgroup><optgroup label="General MIDI (TimGM)">${gmOpts}</optgroup>`;
+  $('selRight1').innerHTML = html;
+  $('selRight2').innerHTML = html;
   $('selRight1').value = '0';
   $('selRight2').value = '48';
 }
@@ -540,8 +542,8 @@ $('btnToggleKeyboard').addEventListener('click', () => {
 });
 
 // Keyboard controls
-$('selRight1').addEventListener('change', (e) => keyboard.setRight1Voice(parseInt(e.target.value, 10)));
-$('selRight2').addEventListener('change', (e) => keyboard.setRight2Voice(parseInt(e.target.value, 10)));
+$('selRight1').addEventListener('change', (e) => keyboard.setRight1Voice(e.target.value));
+$('selRight2').addEventListener('change', (e) => keyboard.setRight2Voice(e.target.value));
 $('chkRight2').addEventListener('change', (e) => (keyboard.right2Enabled = e.target.checked));
 $('chkSplit').addEventListener('change', (e) => {
   keyboard.splitEnabled = e.target.checked;
@@ -894,6 +896,15 @@ $('midiLearnGrid').addEventListener('click', (e) => {
   const act = btn.dataset.act;
   state.learningAction = state.learningAction === act ? null : act;
   renderMidiLearnGrid();
+});
+
+$('inpCustomSf2')?.addEventListener('change', async (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  const buf = await f.arrayBuffer();
+  const ok = await synth.loadCustomSoundFont(buf);
+  if (ok) alert(`Loaded custom SoundFont: ${f.name}`);
+  e.target.value = '';
 });
 
 $('btnAddCategory').addEventListener('click', async () => {
