@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SX StyleFlow · Portable Arranger &amp; Style Workstation (.STY + .AUS)</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo">SF</div>
+        <div>
+          <div class="brand-title">SX StyleFlow <span class="badge badge-mint">.STY + .AUS</span></div>
+          <div class="brand-sub">Portable Arranger Keyboard &amp; Rhythm Workstation</div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="statusPill" class="status-pill"><span class="dot"></span> <span id="statusText">Online · Click to init audio</span></span>
+        <select id="outputModeSelect" class="ctrl-select" title="Audio / MIDI Output">
+          <option value="sf2">Audio: Built-in SF2</option>
+          <option value="midi">MIDI: Hardware Only</option>
+          <option value="both">Both: SF2 + MIDI</option>
+        </select>
+        <button id="btnPerfMode" class="btn btn-ghost" title="Hide library &amp; editor panels for live gig">Performance</button>
+        <button id="btnToggleKeyboard" class="btn btn-accent">🎹 Keyboard</button>
+        <button id="btnMidiStatus" class="btn btn-ghost">MIDI: <span id="midiStateLabel">Ready</span></button>
+        <button id="btnSettings" class="btn btn-ghost">⚙ Settings</button>
+      </div>
+    </header>
+
+    <!-- Playable Portable Keyboard Dock -->
+    <section id="keyboardDock" class="panel keyboard-dock">
+      <div class="kb-toolbar">
+        <div class="kb-voices">
+          <label class="ctrl-label">R1
+            <select id="selRight1" class="ctrl-select"></select>
+          </label>
+          <label class="ctrl-label">
+            <input type="checkbox" id="chkRight2" /> R2
+            <select id="selRight2" class="ctrl-select"></select>
+          </label>
+          <label class="ctrl-label">
+            <input type="checkbox" id="chkSplit" checked /> Split (F#3)
+          </label>
+        </div>
+
+        <div class="kb-controls">
+          <div class="btn-group">
+            <button id="btnOctDown" class="btn btn-sm">Oct −</button>
+            <span id="lblOctave" class="mono-tag">0</span>
+            <button id="btnOctUp" class="btn btn-sm">Oct +</button>
+          </div>
+          <div class="btn-group">
+            <button id="btnTransDown" class="btn btn-sm">Tr −</button>
+            <span id="lblTranspose" class="mono-tag">0</span>
+            <button id="btnTransUp" class="btn btn-sm">Tr +</button>
+          </div>
+          <button id="btnSustain" class="btn btn-sm">Sustain (Space)</button>
+          <label class="wheel-wrap">Pitch <input id="rngPitchBend" type="range" min="0" max="16383" value="8192" /></label>
+          <label class="wheel-wrap">Mod <input id="rngMod" type="range" min="0" max="127" value="0" /></label>
+          <span class="chord-pill" id="kbChordPill">Chord: C Maj</span>
+        </div>
+      </div>
+
+      <!-- Quick One-Tap Chord Pads (for phone / tablet play) -->
+      <div class="chord-pad-strip" id="quickChordPads"></div>
+
+      <!-- Multi-Octave Touch / QWERTY Piano -->
+      <div id="pianoContainer" class="piano-container"></div>
+    </section>
+
+    <!-- Main 2-Column Workspace -->
+    <main class="workspace-grid">
+      <!-- LEFT COLUMN -->
+      <div class="col-left">
+        <!-- Loaded Style Display -->
+        <section class="panel style-display">
+          <div class="style-header-row">
+            <div>
+              <div class="eyebrow">LOADED STYLE</div>
+              <h2 id="lblStyleName" class="style-title">—</h2>
+              <div id="lblStyleMeta" class="style-meta">0 sections · 4/4 · 120 BPM</div>
+            </div>
+            <div class="beat-box">
+              <div class="beat-leds" id="beatLeds">
+                <span class="beat-led"></span>
+                <span class="beat-led"></span>
+                <span class="beat-led"></span>
+                <span class="beat-led"></span>
+              </div>
+              <div id="lblBarCounter" class="mono-tag">Bar 1 / 1 · 120 BPM</div>
+            </div>
+          </div>
+
+          <div class="section-status-row">
+            <div class="stat-chip">
+              <span class="eyebrow">CURRENT SECTION</span>
+              <strong id="lblCurrentSection" class="mint-text">Main A</strong>
+            </div>
+            <div class="stat-chip">
+              <span class="eyebrow">NEXT SECTION</span>
+              <strong id="lblNextSection" class="amber-text">—</strong>
+            </div>
+            <div class="stat-chip">
+              <span class="eyebrow">ACTIVE CHORD (.STY)</span>
+              <strong id="lblActiveChord" class="mint-text">C Maj</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- Style Sections & Transport -->
+        <section class="panel transport-panel">
+          <div class="panel-head">
+            <span class="panel-title">STYLE SECTIONS &amp; TRANSPORT</span>
+            <label class="ctrl-label"><input type="checkbox" id="chkAutoFill" checked /> Auto fill</label>
+          </div>
+
+          <div class="section-grid-group">
+            <div class="section-row" id="rowIntros"></div>
+            <div class="section-row" id="rowMains"></div>
+            <div class="section-row" id="rowFills"></div>
+            <div class="section-row" id="rowEndings"></div>
+          </div>
+
+          <div class="transport-bar">
+            <button id="btnStart" class="btn btn-start">▶ START</button>
+            <button id="btnStop" class="btn btn-stop">■ STOP</button>
+            <button id="btnFadeOut" class="btn btn-amber">FADE OUT</button>
+          </div>
+        </section>
+
+        <!-- Tempo / BPM -->
+        <section class="panel tempo-panel">
+          <div class="panel-head">
+            <span class="panel-title">TEMPO / BPM</span>
+            <span class="mono-tag">Pitch Lock ON</span>
+          </div>
+          <div class="tempo-row">
+            <button id="btnBpmMinus" class="btn btn-sm">−</button>
+            <input id="inpBpm" type="number" min="40" max="300" value="120" class="bpm-input" />
+            <button id="btnBpmPlus" class="btn btn-sm">＋</button>
+            <button id="btnTapTempo" class="btn btn-accent">TAP</button>
+            <button id="btnResetBpm" class="btn btn-ghost btn-sm">Reset</button>
+          </div>
+          <div class="tempo-options">
+            <label class="ctrl-label"><input type="checkbox" id="chkTempoLock" /> Tempo lock</label>
+            <label class="ctrl-label">Count-in
+              <select id="selCountIn" class="ctrl-select">
+                <option value="0">Off</option>
+                <option value="1">1 bar</option>
+                <option value="2">2 bars</option>
+              </select>
+            </label>
+            <label class="ctrl-label">Switch
+              <select id="selSwitchMode" class="ctrl-select">
+                <option value="nextBar">Next bar</option>
+                <option value="endOfSection">End of section</option>
+              </select>
+            </label>
+            <label class="ctrl-label"><input type="checkbox" id="chkProtect" checked /> Finish intro / fill</label>
+          </div>
+        </section>
+
+        <!-- My Styles Library (.STY + .AUS) -->
+        <section class="panel library-panel hide-in-perf">
+          <div class="panel-head">
+            <span class="panel-title">MY STYLES LIBRARY (.STY &amp; .AUS)</span>
+            <label class="btn btn-accent btn-sm file-btn">
+              + IMPORT .STY / .AUS
+              <input id="inpStyleFiles" type="file" multiple hidden />
+            </label>
+          </div>
+
+          <div class="lib-filters">
+            <input id="inpSearchStyles" type="search" placeholder="Search styles..." class="ctrl-input" />
+            <select id="selFilterKind" class="ctrl-select">
+              <option value="all">All styles</option>
+              <option value="sty">.STY only</option>
+              <option value="aus">.AUS only</option>
+              <option value="fav">Favourites</option>
+              <option value="recent">Recently played</option>
+            </select>
+            <select id="selFilterCat" class="ctrl-select">
+              <option value="all">All genres</option>
+            </select>
+          </div>
+
+          <div id="styleList" class="style-list"></div>
+        </section>
+      </div>
+
+      <!-- RIGHT COLUMN -->
+      <div class="col-right">
+        <!-- Live Mixer & .STY 8-Channel Strip -->
+        <section class="panel mixer-panel">
+          <div class="panel-head">
+            <span class="panel-title">LIVE MIXER</span>
+            <div class="panel-head-right">
+              <label class="ctrl-label"><input type="checkbox" id="chkAutoLevel" /> Auto level</label>
+              <select id="selVizQuality" class="ctrl-select">
+                <option value="eco">Eco</option>
+                <option value="standard" selected>Standard</option>
+                <option value="studio">Studio</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="bus-faders">
+            <div class="bus-strip">
+              <div class="meter-bar"><div id="meterStyle" class="meter-fill"></div></div>
+              <input id="faderStyle" type="range" min="0" max="100" value="85" class="v-fader" />
+              <span class="bus-name">STYLE</span>
+              <span id="dbStyle" class="db-read">-60 dB</span>
+              <button id="muteStyle" class="btn btn-xs">M</button>
+            </div>
+            <div class="bus-strip">
+              <div class="meter-bar"><div id="meterPads" class="meter-fill"></div></div>
+              <input id="faderPads" type="range" min="0" max="100" value="85" class="v-fader" />
+              <span class="bus-name">PADS</span>
+              <span id="dbPads" class="db-read">-60 dB</span>
+              <button id="mutePads" class="btn btn-xs">M</button>
+            </div>
+            <div class="bus-strip">
+              <div class="meter-bar"><div id="meterKeys" class="meter-fill"></div></div>
+              <input id="faderKeys" type="range" min="0" max="100" value="90" class="v-fader" />
+              <span class="bus-name">KEYS</span>
+              <span id="dbKeys" class="db-read">-60 dB</span>
+              <button id="muteKeys" class="btn btn-xs">M</button>
+            </div>
+            <div class="bus-strip">
+              <div class="meter-bar stereo">
+                <div class="meter-sub"><div id="meterMasterL" class="meter-fill"></div></div>
+                <div class="meter-sub"><div id="meterMasterR" class="meter-fill"></div></div>
+              </div>
+              <input id="faderMaster" type="range" min="0" max="100" value="80" class="v-fader" />
+              <span class="bus-name">MASTER</span>
+              <span id="dbMaster" class="db-read">-60 dB</span>
+              <button id="btnStopAllAudio" class="btn btn-xs btn-stop">STOP</button>
+            </div>
+          </div>
+
+          <!-- 8-Channel .STY Part Mixer -->
+          <details open class="sub-collapse">
+            <summary>.STY 8-Channel Part Mixer (Mute / Solo / Level)</summary>
+            <div id="styChannelsGrid" class="sty-channels-grid"></div>
+          </details>
+        </section>
+
+        <!-- Sync Loop Multipads -->
+        <section class="panel pads-panel">
+          <div class="panel-head">
+            <span class="panel-title">SYNC LOOP MULTIPADS</span>
+            <div class="bank-nav">
+              <button id="btnPadBankPrev" class="btn btn-xs">− BANK</button>
+              <span id="lblPadBank" class="mono-tag">BANK 01 / 08</span>
+              <button id="btnPadBankNext" class="btn btn-xs">BANK +</button>
+              <button id="btnStopPads" class="btn btn-xs btn-stop">STOP ALL</button>
+            </div>
+          </div>
+
+          <div id="padsGrid" class="pads-grid"></div>
+
+          <details class="sub-collapse hide-in-perf">
+            <summary>Pad Levels (Mute / Solo) &amp; Loop Studio Editor</summary>
+            <div id="padMixRow" class="pad-mix-row"></div>
+            <div class="loop-studio">
+              <div class="loop-studio-head">
+                <span id="lblEditPadName" class="mint-text">Pad 1</span>
+                <label class="btn btn-xs btn-accent file-btn">Load WAV/MP3 <input id="inpPadAudio" type="file" accept="audio/*,.wav,.mp3" hidden /></label>
+                <button id="btnTrimSilence" class="btn btn-xs">Trim silence</button>
+                <button id="btnAnalyzeBpm" class="btn btn-xs">Analyze BPM</button>
+              </div>
+              <canvas id="padWaveformCanvas" width="420" height="64" class="wave-canvas"></canvas>
+              <div class="loop-studio-grid">
+                <label class="ctrl-label">Playback
+                  <select id="selPadPlayback" class="ctrl-select">
+                    <option value="loop">Loop</option>
+                    <option value="oneshot">One shot</option>
+                  </select>
+                </label>
+                <label class="ctrl-label">Sync
+                  <select id="selPadSync" class="ctrl-select">
+                    <option value="bar">Beat lock / next bar</option>
+                    <option value="beat">Next beat</option>
+                    <option value="free">Free / preview</option>
+                  </select>
+                </label>
+                <label class="ctrl-label">Src BPM <input id="inpPadBpm" type="number" min="40" max="300" value="120" class="ctrl-input sm" /></label>
+                <label class="ctrl-label">Bars <input id="inpPadBars" type="number" min="1" max="16" value="1" class="ctrl-input sm" /></label>
+                <label class="ctrl-label">Offset ms <input id="inpPadOffset" type="number" min="0" value="0" class="ctrl-input sm" /></label>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <!-- Registration Memory (8 banks × 8 slots) -->
+        <section class="panel reg-panel">
+          <div class="panel-head">
+            <span class="panel-title">REGISTRATION MEMORY</span>
+            <div class="bank-nav">
+              <button id="btnRegBankPrev" class="btn btn-xs">− BANK</button>
+              <span id="lblRegBank" class="mono-tag">BANK 01 / 08</span>
+              <button id="btnRegBankNext" class="btn btn-xs">BANK +</button>
+              <button id="btnRegMemory" class="btn btn-xs btn-amber">MEMORY</button>
+            </div>
+          </div>
+          <div id="regGrid" class="reg-grid"></div>
+        </section>
+
+        <!-- Pro Audio Mixer (EQ & Dynamics) -->
+        <section class="panel eq-panel hide-in-perf">
+          <details open>
+            <summary class="panel-head" style="cursor:pointer;">
+              <span class="panel-title">PRO AUDIO MIXER (EQ &amp; DYNAMICS)</span>
+              <select id="selEqPreset" class="ctrl-select">
+                <option value="Flat">Flat</option>
+                <option value="Live PA">Live PA</option>
+                <option value="Headphones">Headphones</option>
+                <option value="Studio">Studio</option>
+                <option value="Outdoor">Outdoor</option>
+                <option value="Custom">Custom</option>
+              </select>
+            </summary>
+
+            <canvas id="spectrumCanvas" width="440" height="110" class="spectrum-canvas"></canvas>
+
+            <div class="dyn-row">
+              <label class="ctrl-label"><input type="checkbox" id="chkCompressor" checked /> Compressor (<span id="lblCompGr">0.0</span> dB)</label>
+              <span class="ctrl-label">Peak protection (<span id="lblLimGr">0.0</span> dB)</span>
+              <button id="btnResetEq" class="btn btn-xs">Reset mixer</button>
+            </div>
+
+            <div id="eqSliders" class="eq-sliders"></div>
+
+            <details class="sub-collapse">
+              <summary>SECTION LEVEL (0–150% per section)</summary>
+              <div id="sectionLevelGrid" class="sec-level-grid"></div>
+            </details>
+          </details>
+        </section>
+
+        <!-- Live Setlist -->
+        <section class="panel setlist-panel">
+          <div class="panel-head">
+            <span class="panel-title">LIVE SETLIST</span>
+            <div class="panel-head-right">
+              <label class="ctrl-label"><input type="checkbox" id="chkKeepBpm" /> Keep BPM</label>
+              <button id="btnAddSetlist" class="btn btn-xs btn-accent">+ Add Current</button>
+              <button id="btnSetlistPrev" class="btn btn-xs">Prev</button>
+              <button id="btnSetlistNext" class="btn btn-xs">Next</button>
+            </div>
+          </div>
+          <div id="setlistItems" class="setlist-items"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Settings Modal (MIDI Learn, Categories, Backup/Restore) -->
+  <dialog id="settingsDialog" class="settings-dialog">
+    <div class="dialog-head">
+      <h3>⚙ Workstation Settings</h3>
+      <button id="btnCloseSettings" class="btn btn-xs">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="settings-group">
+        <h4>Web MIDI Ports</h4>
+        <div class="midi-ports-row">
+          <label class="ctrl-label">MIDI Input <select id="selMidiIn" class="ctrl-select"></select></label>
+          <label class="ctrl-label">MIDI Output <select id="selMidiOut" class="ctrl-select"></select></label>
+          <button id="btnRefreshMidi" class="btn btn-xs">Scan MIDI</button>
+        </div>
+      </div>
+
+      <div class="settings-group">
+        <h4>MIDI Learn (35 Controls)</h4>
+        <p class="muted">Click Learn, then press a key/button/CC on your external MIDI controller.</p>
+        <div id="midiLearnGrid" class="midi-learn-grid"></div>
+      </div>
+
+      <div class="settings-group">
+        <h4>Library Categories &amp; Workspace Backup</h4>
+        <div class="backup-row">
+          <input id="inpNewCategory" type="text" placeholder="New genre category..." class="ctrl-input" />
+          <button id="btnAddCategory" class="btn btn-xs btn-accent">+ Category</button>
+          <button id="btnExportBackup" class="btn btn-xs">Export JSON Backup</button>
+          <label class="btn btn-xs file-btn">Restore JSON <input id="inpImportBackup" type="file" accept=".json" hidden /></label>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
