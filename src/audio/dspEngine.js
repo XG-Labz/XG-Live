@@ -52,16 +52,53 @@ export class DspEngine {
     this._meterBuf = new Float32Array(1024);
   }
 
-  async ensureInitialized() {
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') {
-        await this.ctx.resume();
-      }
-      return this.ctx;
+  /**
+   * Must be called synchronously inside a user gesture (pointerdown/touchstart/click)
+   * so iOS Safari / Android Chrome unlock Web Audio immediately.
+   */
+  unlockSync() {
+    if (typeof navigator !== 'undefined' && navigator.audioSession) {
+      try {
+        navigator.audioSession.type = 'playback';
+      } catch {}
     }
 
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+      this._buildGraph();
+    }
+
+    if (this.ctx.state !== 'running') {
+      try {
+        this.ctx.resume();
+      } catch {}
+    }
+
+    if (!this._unlocked && this.ctx) {
+      try {
+        const buf = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(this.ctx.destination);
+        src.start(0);
+        this._unlocked = true;
+      } catch {}
+    }
+    return this.ctx;
+  }
+
+  async ensureInitialized() {
+    this.unlockSync();
+    if (this.ctx && this.ctx.state !== 'running') {
+      try {
+        await this.ctx.resume();
+      } catch {}
+    }
+    return this.ctx;
+  }
+
+  _buildGraph() {
 
     // Buses
     this.styleBus = this.ctx.createGain();
@@ -144,7 +181,6 @@ export class DspEngine {
     this.splitter.connect(this.analyserR, 1);
 
     this._applyBusGains();
-    return this.ctx;
   }
 
   _rewireDynamics() {

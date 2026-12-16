@@ -84,8 +84,7 @@ export class PlayableKeyboard {
 
     this.heldKeys = new Set(); // raw midi notes currently pressed
     this.leftZoneNotes = new Set();
-    this._activePointerNote = null;
-    this._pointerDown = false;
+    this._pointerNotes = new Map(); // pointerId -> midiNote (multi-touch!)
     this.onChordDetected = null;
     this.onStateChange = null;
 
@@ -120,18 +119,27 @@ export class PlayableKeyboard {
     if (this.right2Enabled) this.synth.controlChange('keys', 1, 1, val127);
   }
 
-  async _ensureAudio() {
-    await this.synth.init();
-    this.synth.programChange('keys', 0, this.right1Prog);
-    this.synth.programChange('keys', 1, this.right2Prog);
+  _ensureAudioSync() {
+    this.synth.dsp.unlockSync();
+    if (!this.synth.sf2Loaded) {
+      this.synth.init().then((ok) => {
+        if (ok) {
+          this.synth.programChange('keys', 0, this.right1Prog);
+          this.synth.programChange('keys', 1, this.right2Prog);
+        }
+      });
+    } else {
+      this.synth.programChange('keys', 0, this.right1Prog);
+      this.synth.programChange('keys', 1, this.right2Prog);
+    }
   }
 
-  async pressNote(rawMidi, velocity = 104) {
+  pressNote(rawMidi, velocity = 104) {
     if (this.heldKeys.has(rawMidi)) return;
     this.heldKeys.add(rawMidi);
     this._highlightKey(rawMidi, true);
 
-    await this._ensureAudio();
+    this._ensureAudioSync();
 
     const sounded = Math.max(12, Math.min(120, rawMidi + this.octaveShift * 12 + this.transpose));
 
@@ -223,35 +231,48 @@ export class PlayableKeyboard {
       const target = document.elementFromPoint(e.clientX, e.clientY);
       const keyEl = target?.closest('.kb-key');
       if (!keyEl) return null;
-      return parseInt(keyEl.dataset.midi, 10);
+      const rect = keyEl.getBoundingClientRect();
+      const relY = Math.max(0.2, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+      const vel = Math.round(70 + relY * 52);
+      return { midi: parseInt(keyEl.dataset.midi, 10), vel };
+    };
+
+    const isNoteHeldByOtherPointer = (midi, excludePointerId) => {
+      for (const [pid, m] of this._pointerNotes.entries()) {
+        if (pid !== excludePointerId && m === midi) return true;
+      }
+      return false;
     };
 
     bed.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      this._pointerDown = true;
-      bed.setPointerCapture(e.pointerId);
-      const midi = noteFromEvent(e);
-      if (midi != null) {
-        this._activePointerNote = midi;
-        this.pressNote(midi, 106);
+      this.synth.dsp.unlockSync();
+      try { bed.setPointerCapture(e.pointerId); } catch {}
+      const hit = noteFromEvent(e);
+      if (hit) {
+        this._pointerNotes.set(e.pointerId, hit.midi);
+        this.pressNote(hit.midi, hit.vel);
       }
     });
 
     bed.addEventListener('pointermove', (e) => {
-      if (!this._pointerDown) return;
-      const midi = noteFromEvent(e);
-      if (midi != null && midi !== this._activePointerNote) {
-        if (this._activePointerNote != null) this.releaseNote(this._activePointerNote);
-        this._activePointerNote = midi;
-        this.pressNote(midi, 102);
+      if (!this._pointerNotes.has(e.pointerId)) return;
+      const prevMidi = this._pointerNotes.get(e.pointerId);
+      const hit = noteFromEvent(e);
+      if (hit && hit.midi !== prevMidi) {
+        if (prevMidi != null && !isNoteHeldByOtherPointer(prevMidi, e.pointerId)) {
+          this.releaseNote(prevMidi);
+        }
+        this._pointerNotes.set(e.pointerId, hit.midi);
+        this.pressNote(hit.midi, hit.vel);
       }
     });
 
-    const releasePointer = () => {
-      this._pointerDown = false;
-      if (this._activePointerNote != null) {
-        this.releaseNote(this._activePointerNote);
-        this._activePointerNote = null;
+    const releasePointer = (e) => {
+      const midi = this._pointerNotes.get(e.pointerId);
+      this._pointerNotes.delete(e.pointerId);
+      if (midi != null && !isNoteHeldByOtherPointer(midi, e.pointerId)) {
+        this.releaseNote(midi);
       }
     };
     bed.addEventListener('pointerup', releasePointer);

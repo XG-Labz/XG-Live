@@ -506,6 +506,16 @@ function renderMidiLearnGrid() {
 }
 
 // ---------- Event Bindings ----------
+// Unlock Web Audio synchronously on first touch/pointer/key anywhere on mobile or desktop
+const unlockOnFirstGesture = () => {
+  dsp.unlockSync();
+  ensureAusDemoLoaded();
+  synth.init();
+};
+window.addEventListener('pointerdown', unlockOnFirstGesture, { once: true, capture: true });
+window.addEventListener('touchstart', unlockOnFirstGesture, { once: true, capture: true });
+window.addEventListener('keydown', unlockOnFirstGesture, { once: true, capture: true });
+
 $('statusPill').addEventListener('click', async () => {
   await dsp.ensureInitialized();
   await ensureAusDemoLoaded();
@@ -517,8 +527,12 @@ $('outputModeSelect').addEventListener('change', (e) => {
 });
 
 $('btnPerfMode').addEventListener('click', () => {
-  document.body.classList.toggle('performance');
-  $('btnPerfMode').classList.toggle('active-toggle');
+  const isPerf = document.body.classList.toggle('performance');
+  $('btnPerfMode').classList.toggle('active-toggle', isPerf);
+  $('btnPerfMode').textContent = isPerf ? '✕ Exit Fullscreen' : 'Performance';
+  if (isPerf) {
+    $('keyboardDock').classList.remove('hidden');
+  }
 });
 
 $('btnToggleKeyboard').addEventListener('click', () => {

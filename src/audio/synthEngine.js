@@ -21,6 +21,7 @@ export class SynthEngine {
     this.onMidiInputMessage = null;
     this.onMidiStateChange = null;
     this.onStatusChange = null;
+    this._fallbackVoices = new Map();
   }
 
   async init() {
@@ -120,14 +121,78 @@ export class SynthEngine {
     return this.outputMode === 'sf2' || this.outputMode === 'both';
   }
 
+  _fallbackNoteOn(bus, channel, note, velocity) {
+    const ctx = this.dsp.unlockSync();
+    if (!ctx) return;
+    const dest = bus === 'keys' ? this.dsp.keysBus : this.dsp.styleBus;
+    if (!dest) return;
+
+    const key = `${bus}:${channel}:${note}`;
+    this._fallbackNoteOff(bus, channel, note);
+
+    const now = ctx.currentTime;
+    const freq = 440 * Math.pow(2, (note - 69) / 12);
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    if (channel === 9 || channel === 8) {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note === 36 ? 110 : 220, now);
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.09);
+      gain.gain.setValueAtTime(Math.max(0.05, (velocity / 127) * 0.35), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(gain);
+      gain.connect(dest);
+      osc.start(now);
+      osc.stop(now + 0.13);
+      return;
+    }
+
+    osc.type = channel === 10 ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(Math.min(4800, freq * 4), now);
+
+    const amp = Math.max(0.03, (velocity / 127) * 0.25);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(amp, now + 0.012);
+    gain.gain.setTargetAtTime(amp * 0.65, now + 0.05, 0.2);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+
+    this._fallbackVoices.set(key, { osc, gain });
+  }
+
+  _fallbackNoteOff(bus, channel, note) {
+    const key = `${bus}:${channel}:${note}`;
+    const v = this._fallbackVoices.get(key);
+    if (!v || !this.dsp.ctx) return;
+    this._fallbackVoices.delete(key);
+    const now = this.dsp.ctx.currentTime;
+    try {
+      v.gain.gain.cancelScheduledValues(now);
+      v.gain.gain.setValueAtTime(v.gain.gain.value, now);
+      v.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+      v.osc.stop(now + 0.09);
+    } catch {}
+  }
+
   noteOn(bus, channel, note, velocity) {
     const n = Math.max(0, Math.min(127, note | 0));
     const v = Math.max(0, Math.min(127, velocity | 0));
     if (this._useSf2()) {
       const synth = bus === 'keys' ? this.keysSynth : this.styleSynth;
-      if (synth) {
+      if (synth && this.sf2Loaded) {
         if (v > 0) synth.noteOn(channel, n, v);
         else synth.noteOff(channel, n);
+      } else if (v > 0) {
+        this._fallbackNoteOn(bus, channel, n, v);
+      } else {
+        this._fallbackNoteOff(bus, channel, n);
       }
     }
     this._sendExternalMidi([0x90 | (channel & 0x0F), n, v]);
@@ -137,7 +202,11 @@ export class SynthEngine {
     const n = Math.max(0, Math.min(127, note | 0));
     if (this._useSf2()) {
       const synth = bus === 'keys' ? this.keysSynth : this.styleSynth;
-      synth?.noteOff(channel, n);
+      if (synth && this.sf2Loaded) {
+        synth.noteOff(channel, n);
+      } else {
+        this._fallbackNoteOff(bus, channel, n);
+      }
     }
     this._sendExternalMidi([0x80 | (channel & 0x0F), n, 0]);
   }
