@@ -222,21 +222,42 @@ body.performance .kb-bed {
 }
 .chord-pad-btn.active { background: var(--amber); color: #111; border-color: var(--amber); font-weight: 700; }
 
-.piano-container { width: 100%; overflow-x: auto; user-select: none; touch-action: none; }
-.kb-bed { position: relative; height: 122px; min-width: 560px; background: #0b1018; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); }
-.kb-whites { display: flex; height: 100%; width: 100%; }
+.piano-container {
+  width: 100%;
+  overflow-x: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-x;
+}
+.kb-bed {
+  position: relative;
+  height: 122px;
+  min-width: 560px;
+  background: #0b1018;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+.kb-whites { display: flex; height: 100%; width: 100%; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .kb-white {
   flex: 1; border-right: 1px solid #cbd5e1; background: linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%);
   position: relative; cursor: pointer;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
 }
 .kb-white.split-left { background: linear-gradient(180deg, #e0f2fe 0%, #bae6fd 100%); }
 .kb-white.active { background: var(--mint) !important; }
-.kb-note-label { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 9px; color: #475569; font-weight: 700; pointer-events: none; }
-.kb-blacks { position: absolute; top: 0; left: 0; right: 0; height: 62%; pointer-events: none; }
+.kb-note-label { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 9px; color: #475569; font-weight: 700; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.kb-blacks { position: absolute; top: 0; left: 0; right: 0; height: 62%; pointer-events: none; user-select: none; -webkit-user-select: none; }
 .kb-black {
   position: absolute; top: 0; height: 100%; pointer-events: auto; cursor: pointer;
   background: linear-gradient(180deg, #1e293b 0%, #090d14 100%);
   border: 1px solid #000; border-radius: 0 0 4px 4px; z-index: 2;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none;
 }
 .kb-black.split-left { background: linear-gradient(180deg, #1e3a5f 0%, #0b192c 100%); }
 .kb-black.active { background: var(--amber) !important; }

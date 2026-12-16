@@ -550,10 +550,12 @@ $('chkSplit').addEventListener('change', (e) => {
 $('btnOctDown').addEventListener('click', () => {
   keyboard.octaveShift = Math.max(-2, keyboard.octaveShift - 1);
   $('lblOctave').textContent = keyboard.octaveShift;
+  keyboard._render();
 });
 $('btnOctUp').addEventListener('click', () => {
   keyboard.octaveShift = Math.min(2, keyboard.octaveShift + 1);
   $('lblOctave').textContent = keyboard.octaveShift;
+  keyboard._render();
 });
 $('btnTransDown').addEventListener('click', () => {
   keyboard.transpose = Math.max(-12, keyboard.transpose - 1);

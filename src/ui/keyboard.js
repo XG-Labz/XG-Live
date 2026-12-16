@@ -7,6 +7,8 @@ export const QUICK_VOICES = [
   { prog: 5, name: 'Suitcase EP' },
   { prog: 16, name: 'Drawbar Organ' },
   { prog: 18, name: 'Rock Organ' },
+  { prog: 21, name: 'Musette' },
+  { prog: 23, name: 'Tango Accordion' },
   { prog: 24, name: 'Nylon Guitar' },
   { prog: 25, name: 'Steel Guitar' },
   { prog: 48, name: 'Concert Strings' },
@@ -192,7 +194,7 @@ export class PlayableKeyboard {
       const pc = midi % 12;
       const isBlack = BLACK_CLASSES.has(pc);
       const isSplitZone = this.splitEnabled && midi < this.splitNote;
-      const label = pc === 0 ? `C${Math.floor(midi / 12) - 1}` : '';
+      const label = pc === 0 ? `C${Math.floor(midi / 12) - 1 + this.octaveShift}` : '';
 
       if (!isBlack) {
         whiteKeys.push({ midi, whiteIdx, isSplitZone, label });
@@ -227,6 +229,8 @@ export class PlayableKeyboard {
     `;
 
     const bed = this.container.querySelector('.kb-bed');
+    bed.addEventListener('contextmenu', (e) => e.preventDefault());
+    bed.addEventListener('selectstart', (e) => e.preventDefault());
     const noteFromEvent = (e) => {
       const target = document.elementFromPoint(e.clientX, e.clientY);
       const keyEl = target?.closest('.kb-key');
