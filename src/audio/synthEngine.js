@@ -53,6 +53,12 @@ export class SynthEngine {
         this.styleSynth.connect(this.dsp.styleBus);
         this.keysSynth.connect(this.dsp.keysBus);
 
+        // Ensure neutral pitch wheel & zero modulation on keyboard channels
+        for (const ch of [0, 1]) {
+          this.keysSynth.pitchWheel(ch, 8192);
+          this.keysSynth.controllerChange(ch, 1, 0);
+        }
+
         this.sf2Loaded = true;
         this.onStatusChange?.('SF2 Ready');
         return true;
@@ -234,7 +240,9 @@ export class SynthEngine {
     const v = Math.max(0, Math.min(16383, value14Bit | 0));
     if (this._useSf2()) {
       const synth = bus === 'keys' ? this.keysSynth : this.styleSynth;
-      synth?.pitchWheel?.(channel, v & 0x7F, (v >> 7) & 0x7F);
+      if (synth && this.sf2Loaded) {
+        synth.pitchWheel(channel, v);
+      }
     }
     this._sendExternalMidi([0xE0 | (channel & 0x0F), v & 0x7F, (v >> 7) & 0x7F]);
   }
