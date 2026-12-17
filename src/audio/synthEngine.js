@@ -44,12 +44,13 @@ export class SynthEngine {
         this.styleSynth = new WorkletSynthesizer(ctx);
         this.keysSynth = new WorkletSynthesizer(ctx);
 
+        // Must await isReady BEFORE adding soundbanks or sending MIDI messages
+        await Promise.all([this.styleSynth.isReady, this.keysSynth.isReady]);
+
         await Promise.all([
           this.styleSynth.soundBankManager.addSoundBank(sf2Buf.slice(0), 'TimGM'),
           this.keysSynth.soundBankManager.addSoundBank(sf2Buf, 'TimGM'),
         ]);
-
-        await Promise.all([this.styleSynth.isReady, this.keysSynth.isReady]);
 
         this.styleSynth.connect(this.dsp.styleBus);
         this.keysSynth.connect(this.dsp.keysBus);
@@ -82,9 +83,10 @@ export class SynthEngine {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buf = await res.arrayBuffer();
+      await this.keysSynth.isReady;
       await this.keysSynth.soundBankManager.addSoundBank(buf, `patch-${bankOffset}`, bankOffset);
       this._loadedPatches.add(bankOffset);
-      this.onStatusChange?.('SF2 Ready');
+      this.onStatusChange?.('SF2 Ready (HD)');
       return true;
     } catch (err) {
       console.error('Failed to load HD patch:', err);

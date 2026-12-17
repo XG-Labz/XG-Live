@@ -123,12 +123,14 @@ export class PlayableKeyboard {
       if (ch === 0) { this.right1Bank = patch.bank; this.right1Prog = 0; }
       else { this.right2Bank = patch.bank; this.right2Prog = 0; }
       this.synth.controlChange('keys', ch, 0, patch.bank);
+      this.synth.controlChange('keys', ch, 32, 0);
       this.synth.programChange('keys', ch, 0);
     } else {
       const prog = parseInt(str, 10) || 0;
       if (ch === 0) { this.right1Bank = 0; this.right1Prog = prog; }
       else { this.right2Bank = 0; this.right2Prog = prog; }
       this.synth.controlChange('keys', ch, 0, 0);
+      this.synth.controlChange('keys', ch, 32, 0);
       this.synth.programChange('keys', ch, prog);
     }
   }
