@@ -36,6 +36,9 @@
     <section id="keyboardDock" class="panel keyboard-dock">
       <div class="kb-toolbar">
         <div class="kb-voices">
+          <label class="ctrl-label">SF2
+            <select id="selSoundModel" class="ctrl-select" title="SoundFont model"></select>
+          </label>
           <label class="ctrl-label">R1
             <select id="selRight1" class="ctrl-select"></select>
           </label>
@@ -384,8 +387,9 @@
 
       <div class="settings-group">
         <h4>SoundFont (.SF2 / .SF3) Model</h4>
-        <p class="muted">Default: TimGM6mb.sf2 + 7 Yamaha-Style HD Patches. Load any larger GM/XG SoundFont (.sf2) for richer .STY &amp; Keyboard sounds:</p>
-        <label class="btn btn-xs btn-accent file-btn">Load Custom .SF2 <input id="inpCustomSf2" type="file" accept=".sf2,.sf3" hidden /></label>
+        <p class="muted">Built-in: TimGM6mb.sf2, tuned accordion presets and 7 Yamaha-Style HD patches. Import a larger GM/XG SoundFont for richer sounds; it is saved in this browser and selectable from the SF2 menu above the keyboard.</p>
+        <label class="btn btn-xs btn-accent file-btn">Import .SF2 / .SF3 <input id="inpCustomSf2" type="file" accept=".sf2,.sf3" hidden /></label>
+        <button id="btnRemoveSf2" class="btn btn-xs" disabled>Remove selected model</button>
       </div>
 
       <div class="settings-group">

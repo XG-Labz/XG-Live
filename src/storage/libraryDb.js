@@ -77,3 +77,26 @@ export async function loadWorkspaceState(key, fallback = null) {
     req.onerror = () => reject(req.error);
   });
 }
+
+/** Imported SoundFonts: a small index plus one record per binary. */
+const SF2_INDEX_KEY = 'soundModels';
+const sf2Key = (id) => `soundModel:${id}`;
+
+export async function listSoundModels() {
+  return (await loadWorkspaceState(SF2_INDEX_KEY, [])) || [];
+}
+
+export async function getSoundModelBuffer(id) {
+  return loadWorkspaceState(sf2Key(id));
+}
+
+export async function saveSoundModel(model, buffer) {
+  await saveWorkspaceState(sf2Key(model.id), buffer);
+  await saveWorkspaceState(SF2_INDEX_KEY, [...(await listSoundModels()), model]);
+}
+
+export async function deleteSoundModel(id) {
+  const remaining = (await listSoundModels()).filter((m) => m.id !== id);
+  await saveWorkspaceState(SF2_INDEX_KEY, remaining);
+  await saveWorkspaceState(sf2Key(id), null);
+}

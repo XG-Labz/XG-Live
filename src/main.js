@@ -13,6 +13,7 @@ import { ArrangerEngine } from './engines/arrangerEngine.js';
 import { createBuiltInAusDemo, createBuiltInStyDemos } from './engines/demoStyles.js';
 import { HD_PATCHES, PlayableKeyboard, QUICK_VOICES } from './ui/keyboard.js';
 import { MultipadStudio } from './ui/multipadStudio.js';
+import { createSoundModelPicker } from './ui/soundModels.js';
 import {
   deleteImportedStyle,
   getAllImportedStyles,
@@ -117,7 +118,7 @@ async function bootstrap() {
     } catch {}
   }
 
-  populateVoiceSelectors();
+  await soundModels.restore();
   populateQuickChordPads();
   renderSectionButtons();
   renderStyChannels();
@@ -166,15 +167,43 @@ async function selectStyle(id, { keepBpm = false } = {}) {
 }
 
 // ---------- UI Rendering ----------
-function populateVoiceSelectors() {
-  const hdOpts = HD_PATCHES.map((p) => `<option value="${p.id}">${p.name}</option>`).join('');
-  const gmOpts = QUICK_VOICES.map((v) => `<option value="${v.prog}">${v.name}</option>`).join('');
-  const html = `<optgroup label="Yamaha-Style HD Patches">${hdOpts}</optgroup><optgroup label="General MIDI (TimGM)">${gmOpts}</optgroup>`;
-  $('selRight1').innerHTML = html;
-  $('selRight2').innerHTML = html;
-  $('selRight1').value = '0';
-  $('selRight2').value = '48';
+/** @param {Array<{program:number,name:string}>|null} customPresets null = built-in set */
+function populateVoiceSelectors(customPresets = null) {
+  const group = (label, voices) => {
+    const el = document.createElement('optgroup');
+    el.label = label;
+    el.append(...voices.map(([value, name]) => new Option(name, value)));
+    return el;
+  };
+  const hd = group('Yamaha-Style HD Patches', HD_PATCHES.map((p) => [p.id, p.name]));
+  const gm = customPresets?.length
+    ? group('Loaded SoundFont', customPresets.map((p) => [p.program, p.name]))
+    : group('General MIDI', QUICK_VOICES.map((v) => [v.prog, v.name]));
+
+  for (const [id, voice] of [['selRight1', keyboard.right1Voice], ['selRight2', keyboard.right2Voice]]) {
+    const select = $(id);
+    select.replaceChildren(hd.cloneNode(true), gm.cloneNode(true));
+    select.value = voice;
+    if (select.selectedIndex === -1) {
+      select.value = String((customPresets?.[0] ?? QUICK_VOICES[0]).program ?? 0);
+      if (id === 'selRight1') keyboard.setRight1Voice(select.value);
+      else keyboard.setRight2Voice(select.value);
+    }
+  }
 }
+
+const soundModels = createSoundModelPicker({
+  synth,
+  onChange: (presets) => {
+    populateVoiceSelectors(presets);
+    // Swapping banks resets the synths, so restore style setup and keyboard voices
+    if (!synth.sf2Loaded) return;
+    arranger.stop();
+    if (arranger.style) arranger.loadStyle(arranger.style, { keepBpm: true });
+    keyboard.setRight1Voice(keyboard.right1Voice);
+    keyboard.setRight2Voice(keyboard.right2Voice);
+  },
+});
 
 function populateQuickChordPads() {
   const presets = [
@@ -790,8 +819,8 @@ $('regGrid').addEventListener('click', async (e) => {
       styleId: state.selectedStyleId,
       bpm: arranger.tempoBpm,
       section: arranger.activeSection,
-      right1Prog: keyboard.right1Prog,
-      right2Prog: keyboard.right2Prog,
+      right1Voice: keyboard.right1Voice,
+      right2Voice: keyboard.right2Voice,
       right2Enabled: keyboard.right2Enabled,
       eqGains: [...dsp.eqGains],
     };
@@ -807,11 +836,14 @@ $('regGrid').addEventListener('click', async (e) => {
       await selectStyle(reg.styleId);
     }
     arranger.setTempo(reg.bpm);
-    keyboard.setRight1Voice(reg.right1Prog);
-    keyboard.setRight2Voice(reg.right2Prog);
+    // Older registrations stored only a GM program number
+    const voice1 = reg.right1Voice ?? String(reg.right1Prog);
+    const voice2 = reg.right2Voice ?? String(reg.right2Prog);
+    keyboard.setRight1Voice(voice1);
+    keyboard.setRight2Voice(voice2);
     keyboard.right2Enabled = reg.right2Enabled;
-    $('selRight1').value = reg.right1Prog;
-    $('selRight2').value = reg.right2Prog;
+    $('selRight1').value = voice1;
+    $('selRight2').value = voice2;
     $('chkRight2').checked = reg.right2Enabled;
     if (Array.isArray(reg.eqGains)) {
       reg.eqGains.forEach((g, idx) => dsp.setEqBand(idx, g));
@@ -896,15 +928,6 @@ $('midiLearnGrid').addEventListener('click', (e) => {
   const act = btn.dataset.act;
   state.learningAction = state.learningAction === act ? null : act;
   renderMidiLearnGrid();
-});
-
-$('inpCustomSf2')?.addEventListener('change', async (e) => {
-  const f = e.target.files?.[0];
-  if (!f) return;
-  const buf = await f.arrayBuffer();
-  const ok = await synth.loadCustomSoundFont(buf);
-  if (ok) alert(`Loaded custom SoundFont: ${f.name}`);
-  e.target.value = '';
 });
 
 $('btnAddCategory').addEventListener('click', async () => {

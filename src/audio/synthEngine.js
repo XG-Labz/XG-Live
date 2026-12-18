@@ -1,8 +1,11 @@
 import { WorkletSynthesizer } from 'spessasynth_lib';
 
+const GM_BANK_ID = 'gm';
+const ACCORDION_BANK_ID = 'accordion';
+
 /**
  * Dual-bus SoundFont (SF2) + Web MIDI Output Synthesizer:
- * - Uses SpessaSynth WorkletSynthesizer with TimGM6mb.sf2
+ * - Uses SpessaSynth WorkletSynthesizer with TimGM6mb.sf2 (or a custom SF2)
  * - Supports routing to Phone/Browser SF2, External USB-MIDI, or Both
  * - Separates Style channels (9-16) and Keyboard channels (0-2) into their respective DSP buses
  */
@@ -22,7 +25,9 @@ export class SynthEngine {
     this.onMidiStateChange = null;
     this.onStatusChange = null;
     this._fallbackVoices = new Map();
-    this._loadedPatches = new Set();
+    this._patchLoads = new Map(); // bankOffset -> Promise<boolean>
+    /** Returns the saved custom SoundFont (ArrayBuffer) to apply at startup, or null. */
+    this.getStartupModel = async () => null;
   }
 
   async init() {
@@ -36,10 +41,6 @@ export class SynthEngine {
 
         await ctx.audioWorklet.addModule('/spessasynth_processor.min.js');
 
-        const sf2Res = await fetch('/soundfonts/TimGM6mb.sf2');
-        if (!sf2Res.ok) throw new Error(`Failed to load SF2: ${sf2Res.status}`);
-        const sf2Buf = await sf2Res.arrayBuffer();
-
         // Create two lightweight WorkletSynthesizer instances so Style and Keys have independent DSP bus faders/meters
         this.styleSynth = new WorkletSynthesizer(ctx);
         this.keysSynth = new WorkletSynthesizer(ctx);
@@ -47,10 +48,9 @@ export class SynthEngine {
         // Must await isReady BEFORE adding soundbanks or sending MIDI messages
         await Promise.all([this.styleSynth.isReady, this.keysSynth.isReady]);
 
-        await Promise.all([
-          this.styleSynth.soundBankManager.addSoundBank(sf2Buf.slice(0), 'TimGM'),
-          this.keysSynth.soundBankManager.addSoundBank(sf2Buf, 'TimGM'),
-        ]);
+        await this._applyBuiltInModel();
+        const custom = await this.getStartupModel();
+        if (custom) await this._applyCustomModel(custom);
 
         this.styleSynth.connect(this.dsp.styleBus);
         this.keysSynth.connect(this.dsp.keysBus);
@@ -75,39 +75,92 @@ export class SynthEngine {
     return this.loadingPromise;
   }
 
+  async _fetchSoundFont(url) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Failed to load ${url}: ${res.status}`);
+    return res.arrayBuffer();
+  }
+
+  /** addSoundBank detaches its buffer, so each synth gets its own copy. */
+  async _addToBoth(buffer, id) {
+    await Promise.all(
+      [this.styleSynth, this.keysSynth].map((s) => s.soundBankManager.addSoundBank(buffer.slice(0), id)),
+    );
+  }
+
+  /** TimGM plus our accordion presets, which take priority over TimGM's. */
+  async _applyBuiltInModel() {
+    const [gm, accordion] = await Promise.all([
+      this._fetchSoundFont('/soundfonts/TimGM6mb.sf2'),
+      this._fetchSoundFont('/soundfonts/patches/Accordion.sf2'),
+    ]);
+    await this._addToBoth(gm, GM_BANK_ID);
+    await this._addToBoth(accordion, ACCORDION_BANK_ID);
+    for (const synth of [this.styleSynth, this.keysSynth]) {
+      const manager = synth.soundBankManager;
+      const others = manager.priorityOrder.filter((id) => id !== ACCORDION_BANK_ID);
+      manager.priorityOrder = [ACCORDION_BANK_ID, ...others];
+    }
+  }
+
+  /** A custom SoundFont replaces the whole GM set, including the accordion override. */
+  async _applyCustomModel(buffer) {
+    await this._addToBoth(buffer, GM_BANK_ID);
+    for (const synth of [this.styleSynth, this.keysSynth]) {
+      const manager = synth.soundBankManager;
+      if (manager.priorityOrder.includes(ACCORDION_BANK_ID)) {
+        await manager.deleteSoundBank(ACCORDION_BANK_ID);
+      }
+    }
+  }
+
+  /** @param {ArrayBuffer|null} buffer custom SoundFont, or null for the built-in set */
+  async setSoundModel(buffer) {
+    if (!(await this.init())) return false;
+    this.onStatusChange?.('Loading SoundFont...');
+    try {
+      this.allNotesOff('style');
+      this.allNotesOff('keys');
+      if (buffer) await this._applyCustomModel(buffer);
+      else await this._applyBuiltInModel();
+      this.onStatusChange?.('SF2 Ready');
+      return true;
+    } catch (err) {
+      console.error('SoundFont switch error:', err);
+      this.onStatusChange?.('SF2 Error');
+      return false;
+    }
+  }
+
+  /** Melodic bank-0 presets of the loaded set (HD patches sit on higher banks). */
+  async listBankPresets() {
+    // The list arrives by event shortly after a bank is added
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    return this.keysSynth.presetList
+      .filter((p) => p.bankMSB === 0 && p.bankLSB === 0 && !p.isGMGSDrum && !p.isDrum)
+      .map((p) => ({ program: p.program, name: p.name }))
+      .sort((a, b) => a.program - b.program);
+  }
+
   async loadKeyboardPatch(url, bankOffset) {
-    await this.init();
-    if (!this.keysSynth || this._loadedPatches.has(bankOffset)) return true;
+    if (!(await this.init())) return false;
+    if (!this._patchLoads.has(bankOffset)) {
+      this._patchLoads.set(bankOffset, this._loadPatch(url, bankOffset));
+    }
+    return this._patchLoads.get(bankOffset);
+  }
+
+  async _loadPatch(url, bankOffset) {
     try {
       this.onStatusChange?.('Loading HD patch...');
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const buf = await res.arrayBuffer();
-      await this.keysSynth.isReady;
+      const buf = await this._fetchSoundFont(url);
       await this.keysSynth.soundBankManager.addSoundBank(buf, `patch-${bankOffset}`, bankOffset);
-      this._loadedPatches.add(bankOffset);
       this.onStatusChange?.('SF2 Ready (HD)');
       return true;
     } catch (err) {
       console.error('Failed to load HD patch:', err);
       this.onStatusChange?.('Patch Load Error');
-      return false;
-    }
-  }
-
-  async loadCustomSoundFont(arrayBuffer) {
-    await this.init();
-    this.onStatusChange?.('Loading custom .SF2...');
-    try {
-      await Promise.all([
-        this.styleSynth.soundBankManager.addSoundBank(arrayBuffer.slice(0), 'TimGM'),
-        this.keysSynth.soundBankManager.addSoundBank(arrayBuffer, 'TimGM'),
-      ]);
-      this.onStatusChange?.('Custom SF2 Ready');
-      return true;
-    } catch (err) {
-      console.error('Custom SF2 error:', err);
-      this.onStatusChange?.('SF2 Error');
+      this._patchLoads.delete(bankOffset);
       return false;
     }
   }

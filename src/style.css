@@ -80,6 +80,8 @@ html, body {
 .btn-stop { background: #b91c1c; border-color: #ef4444; color: #fff; }
 .btn.active-toggle { background: var(--mint); color: #09131c; border-color: var(--mint); }
 
+#selSoundModel { max-width: 180px; }
+
 .ctrl-select, .ctrl-input {
   background: var(--panel-alt); color: var(--text);
   border: 1px solid var(--border); border-radius: 6px;

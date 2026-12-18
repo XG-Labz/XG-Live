@@ -1,13 +1,13 @@
 import { CHORD_ROOTS, CHORD_TYPES } from '../engines/styParser.js';
 
 export const HD_PATCHES = [
-  { id: 'patch:10', bank: 10, url: '/soundfonts/patches/SuperStarGrand.sf2', name: '★ Super Star Grand (HD)' },
-  { id: 'patch:11', bank: 11, url: '/soundfonts/patches/SweetHeavenV2.sf2', name: '★ Sweet Heaven V2 (HD)' },
-  { id: 'patch:12', bank: 12, url: '/soundfonts/patches/MidiGrandPad.sf2', name: '★ MIDI Grand Pad (HD)' },
-  { id: 'patch:13', bank: 13, url: '/soundfonts/patches/GalaxyPad.sf2', name: '★ Galaxy Pad (HD)' },
-  { id: 'patch:14', bank: 14, url: '/soundfonts/patches/BalladComp.sf2', name: '★ Ballad Comp (HD)' },
-  { id: 'patch:15', bank: 15, url: '/soundfonts/patches/BoysChoirOoh.sf2', name: '★ Boys Choir Ooh (HD)' },
-  { id: 'patch:16', bank: 16, url: '/soundfonts/patches/FantasyBells.sf2', name: '★ Fantasy Bells (HD)' },
+  { id: 'patch:10', bank: 10, program: 0, url: '/soundfonts/patches/SuperStarGrand.sf2', name: '★ Super Star Grand (HD)' },
+  { id: 'patch:11', bank: 11, program: 0, url: '/soundfonts/patches/SweetHeavenV2.sf2', name: '★ Sweet Heaven V2 (HD)' },
+  { id: 'patch:12', bank: 12, program: 0, url: '/soundfonts/patches/MidiGrandPad.sf2', name: '★ MIDI Grand Pad (HD)' },
+  { id: 'patch:13', bank: 13, program: 0, url: '/soundfonts/patches/GalaxyPad.sf2', name: '★ Galaxy Pad (HD)' },
+  { id: 'patch:14', bank: 14, program: 100, url: '/soundfonts/patches/BalladComp.sf2', name: '★ Ballad Comp (HD)' },
+  { id: 'patch:15', bank: 15, program: 0, url: '/soundfonts/patches/BoysChoirOoh.sf2', name: '★ Boys Choir Ooh (HD)' },
+  { id: 'patch:16', bank: 16, program: 0, url: '/soundfonts/patches/FantasyBells.sf2', name: '★ Fantasy Bells (HD)' },
 ];
 
 export const QUICK_VOICES = [
@@ -18,7 +18,7 @@ export const QUICK_VOICES = [
   { prog: 16, name: 'Drawbar Organ' },
   { prog: 18, name: 'Rock Organ' },
   { prog: 21, name: 'Musette (Accordion)' },
-  { prog: 23, name: 'Accordion (Clean)' },
+  { prog: 23, name: 'Accordion (Single Reed)' },
   { prog: 24, name: 'Nylon Guitar' },
   { prog: 25, name: 'Steel Guitar' },
   { prog: 48, name: 'Concert Strings' },
@@ -89,6 +89,8 @@ export class PlayableKeyboard {
     this.splitEnabled = true;
     this.splitNote = 54; // F#3 (everything < 54 is Left Hand chord zone)
 
+    this.right1Voice = '0'; // dropdown value, saved in registrations
+    this.right2Voice = '48';
     this.right1Prog = 0; // Concert Grand
     this.right1Bank = 0;
     this.right2Prog = 48; // Concert Strings
@@ -116,15 +118,19 @@ export class PlayableKeyboard {
 
   async _selectChannelVoice(ch, val) {
     const str = String(val);
+    if (ch === 0) this.right1Voice = str;
+    else this.right2Voice = str;
     if (str.startsWith('patch:')) {
       const patch = HD_PATCHES.find((p) => p.id === str);
       if (!patch) return;
-      await this.synth.loadKeyboardPatch(patch.url, patch.bank);
-      if (ch === 0) { this.right1Bank = patch.bank; this.right1Prog = 0; }
-      else { this.right2Bank = patch.bank; this.right2Prog = 0; }
+      if (!(await this.synth.loadKeyboardPatch(patch.url, patch.bank))) return;
+      // A later selection may have been made while this patch was loading
+      if ((ch === 0 ? this.right1Voice : this.right2Voice) !== str) return;
+      if (ch === 0) { this.right1Bank = patch.bank; this.right1Prog = patch.program; }
+      else { this.right2Bank = patch.bank; this.right2Prog = patch.program; }
       this.synth.controlChange('keys', ch, 0, patch.bank);
       this.synth.controlChange('keys', ch, 32, 0);
-      this.synth.programChange('keys', ch, 0);
+      this.synth.programChange('keys', ch, patch.program);
     } else {
       const prog = parseInt(str, 10) || 0;
       if (ch === 0) { this.right1Bank = 0; this.right1Prog = prog; }
